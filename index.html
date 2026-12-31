@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Basit CRM</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #f1f5f9; color: #0f172a; padding: 24px; }
+    .container { max-width: 960px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
+    h1 { margin: 0; font-size: 1.6rem; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 20px; }
+    .card { background: #fff; padding: 16px; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+    .kpi-label { font-size: 0.85rem; color: #64748b; }
+    .kpi-value { font-size: 1.5rem; font-weight: 700; margin-top: 6px; }
+    form { display: grid; grid-template-columns: 1fr 1fr 140px 140px auto; gap: 10px; margin-bottom: 20px; }
+    @media (max-width: 720px) { form { grid-template-columns: 1fr; } }
+    input, select, button { padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem; }
+    button { background: #2563eb; color: #fff; border: none; cursor: pointer; font-weight: 600; }
+    button:hover { background: #1d4ed8; }
+    .btn-secondary { background: #0f172a; }
+    .btn-danger { background: #ef4444; padding: 6px 10px; font-size: 0.85rem; }
+    .toolbar { display: flex; justify-content: space-between; margin-bottom: 12px; gap: 10px; }
+    .toolbar input { flex: 1; max-width: 320px; }
+    table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+    th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid #e2e8f0; }
+    th { background: #f8fafc; font-size: 0.85rem; color: #475569; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Basit CRM</h1>
+      <button id="export-btn" class="btn-secondary">CSV İndir</button>
+    </header>
+
+    <section class="kpis">
+      <div class="card"><div class="kpi-label">Toplam Müşteri</div><div class="kpi-value" id="kpi-total">0</div></div>
+      <div class="card"><div class="kpi-label">Açık Fırsatlar</div><div class="kpi-value" id="kpi-open">0</div></div>
+      <div class="card"><div class="kpi-label">Kazanılan Tutar</div><div class="kpi-value" id="kpi-revenue">0 ₺</div></div>
+      <div class="card"><div class="kpi-label">Dönüşüm Oranı</div><div class="kpi-value" id="kpi-rate">%0</div></div>
+    </section>
+
+    <div class="card" style="margin-bottom: 20px;">
+      <form id="add-form">
+        <input id="name" placeholder="Ad Soyad" required />
+        <input id="company" placeholder="Şirket" required />
+        <input id="value" type="number" min="0" placeholder="Tutar (₺)" required />
+        <select id="status">
+          <option value="Yeni">Yeni</option>
+          <option value="Görüşme">Görüşme</option>
+          <option value="Teklif">Teklif</option>
+          <option value="Kazanıldı">Kazanıldı</option>
+          <option value="Kaybedildi">Kaybedildi</option>
+        </select>
+        <button type="submit">Ekle</button>
+      </form>
+    </div>
+
+    <div class="toolbar">
+      <input id="search" placeholder="Müşteri veya şirket ara..." />
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Ad Soyad</th>
+          <th>Şirket</th>
+          <th>Durum</th>
+          <th>Tutar</th>
+          <th>İşlem</th>
+        </tr>
+      </thead>
+      <tbody id="table-body"></tbody>
+    </table>
+  </div>
+
+  <script type="module">
+    import { calculateKPIs, updateCustomerStatus, generateCSV } from './crmLogic.js';
+
+    const STORAGE_KEY = 'basit_crm_data';
+    const STATUSES = ['Yeni', 'Görüşme', 'Teklif', 'Kazanıldı', 'Kaybedildi'];
+
+    const defaultData = [
+      { id: 1, name: 'Ahmet Yılmaz', company: 'Anadolu A.Ş.', status: 'Kazanıldı', value: 50000 },
+      { id: 2, name: 'Zeynep Kaya', company: 'Ege Yazılım', status: 'Teklif', value: 30000 },
+      { id: 3, name: 'Mehmet Demir', company: 'Kuzey Lojistik', status: 'Görüşme', value: 20000 },
+    ];
+
+    let customers = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') || defaultData;
+
+    const save = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(customers));
+
+    const escapeHtml = (str) =>
+      String(str).replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+
+    function render() {
+      const kpis = calculateKPIs(customers);
+      document.getElementById('kpi-total').textContent = kpis.total;
+      document.getElementById('kpi-open').textContent = kpis.openCount;
+      document.getElementById('kpi-revenue').textContent = `${kpis.wonRevenue.toLocaleString('tr-TR')} ₺`;
+      document.getElementById('kpi-rate').textContent = `%${kpis.conversionRate}`;
+
+      const q = document.getElementById('search').value.toLocaleLowerCase('tr');
+      const filtered = customers.filter(
+        (c) => c.name.toLocaleLowerCase('tr').includes(q) || c.company.toLocaleLowerCase('tr').includes(q)
+      );
+
+      document.getElementById('table-body').innerHTML = filtered
+        .map(
+          (c) => `
+          <tr>
+            <td><strong>${escapeHtml(c.name)}</strong></td>
+            <td>${escapeHtml(c.company)}</td>
+            <td>
+              <select data-id="${c.id}">
+                ${STATUSES.map((s) => `<option value="${s}" ${c.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+              </select>
+            </td>
+            <td>${Number(c.value).toLocaleString('tr-TR')} ₺</td>
+            <td><button class="btn-danger" data-delete="${c.id}">Sil</button></td>
+          </tr>`
+        )
+        .join('');
+    }
+
+    document.getElementById('add-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      customers.unshift({
+        id: Date.now(),
+        name: document.getElementById('name').value.trim(),
+        company: document.getElementById('company').value.trim(),
+        value: Number(document.getElementById('value').value) || 0,
+        status: document.getElementById('status').value,
+      });
+      save();
+      e.target.reset();
+      render();
+    });
+
+    document.getElementById('search').addEventListener('input', render);
+
+    document.getElementById('table-body').addEventListener('change', (e) => {
+      if (e.target.dataset.id) {
+        customers = updateCustomerStatus(customers, Number(e.target.dataset.id), e.target.value);
+        save();
+        render();
+      }
+    });
+
+    document.getElementById('table-body').addEventListener('click', (e) => {
+      if (e.target.dataset.delete) {
+        customers = customers.filter((c) => c.id !== Number(e.target.dataset.delete));
+        save();
+        render();
+      }
+    });
+
+    document.getElementById('export-btn').addEventListener('click', () => {
+      const blob = new Blob([generateCSV(customers)], { type: 'text/csv;charset=utf-8;' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = 'musteriler.csv';
+      link.click();
+    });
+
+    render();
+  </script>
+</body>
+</html>
