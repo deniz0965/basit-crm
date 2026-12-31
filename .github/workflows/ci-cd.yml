@@ -17,8 +17,24 @@ concurrency:
 
 jobs:
   ci-build-and-test:
-    name: CI - Kontrol, Test ve Build
+    name: CI - Kontrol, Test, PostgreSQL ve Build
     runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: crm_user
+          POSTGRES_PASSWORD: crm_password
+          POSTGRES_DB: basit_crm
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U crm_user -d basit_crm"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
     steps:
       - name: Kodu çek (Checkout)
         uses: actions/checkout@v4
@@ -33,6 +49,16 @@ jobs:
 
       - name: Otomatik testleri çalıştır
         run: npm test
+
+      - name: PostgreSQL veritabanını kur ve test et
+        env:
+          PGPASSWORD: crm_password
+        run: |
+          command -v psql >/dev/null 2>&1 || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+          psql -h localhost -U crm_user -d basit_crm -v ON_ERROR_STOP=1 -f schema.sql
+          psql -h localhost -U crm_user -d basit_crm -v ON_ERROR_STOP=1 -c "UPDATE customers SET status = 'Kazanıldı' WHERE name = 'Zeynep Kaya';"
+          psql -h localhost -U crm_user -d basit_crm -v ON_ERROR_STOP=1 -c "\dt"
+          psql -h localhost -U crm_user -d basit_crm -v ON_ERROR_STOP=1 -c "SELECT id, name, company, status, value FROM customers ORDER BY id;"
 
       - name: Dağıtım paketini oluştur (Build)
         run: npm run build
