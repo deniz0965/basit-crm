@@ -1,0 +1,57 @@
+name: Basit CRM CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  ci-build-and-test:
+    name: CI - Kontrol, Test ve Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Kodu çek (Checkout)
+        uses: actions/checkout@v4
+
+      - name: Node.js kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Kod kontrolü (Lint)
+        run: npm run lint
+
+      - name: Otomatik testleri çalıştır
+        run: npm test
+
+      - name: Dağıtım paketini oluştur (Build)
+        run: npm run build
+
+      - name: GitHub Pages için paketle
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./dist
+
+  cd-deploy:
+    name: CD - Canlıya Al (GitHub Pages)
+    needs: ci-build-and-test
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: GitHub Pages'e deploy et
+        id: deployment
+        uses: actions/deploy-pages@v4
