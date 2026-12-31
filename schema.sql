@@ -7,7 +7,11 @@ CREATE TABLE IF NOT EXISTS customers (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
-INSERT INTO customers (name, company, status, value) VALUES
+INSERT INTO customers (name, company, status, value)
+SELECT name, company, status, value
+FROM (VALUES
   ('Ahmet Yılmaz', 'Anadolu A.Ş.', 'Kazanıldı', 50000),
   ('Zeynep Kaya', 'Ege Yazılım', 'Teklif', 30000),
-  ('Mehmet Demir', 'Kuzey Lojistik', 'Görüşme', 20000);
+  ('Mehmet Demir', 'Kuzey Lojistik', 'Görüşme', 20000)
+) AS seed(name, company, status, value)
+WHERE NOT EXISTS (SELECT 1 FROM customers);
