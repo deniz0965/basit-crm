@@ -1,0 +1,10 @@
+{
+  "name": "basit-crm",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "lint": "node --check crmLogic.js && node --check crmLogic.test.js",
+    "test": "node --test",
+    "build": "mkdir -p dist && cp index.html crmLogic.js dist/"
+  }
+}
